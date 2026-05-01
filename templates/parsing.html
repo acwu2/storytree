@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parsing Story - StoryTree</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="parsing-container">
+        <div class="parsing-card">
+            <div class="parsing-icon">
+                <div class="spinner"></div>
+            </div>
+            <h1>Parsing Story</h1>
+            <p class="parsing-subtitle">{{ story_name.replace('.txt', '') | title }}</p>
+            <p class="parsing-description">Analyzing characters, checkpoints, and story events...</p>
+            <div class="parsing-progress">
+                <div class="progress-bar" id="progress-bar"></div>
+            </div>
+            <p class="parsing-status" id="parsing-status">Initializing...</p>
+        </div>
+    </div>
+    
+    <script>
+        const STORY_NAME = "{{ story_name }}";
+        
+        async function parseStory() {
+            const statusEl = document.getElementById('parsing-status');
+            const progressBar = document.getElementById('progress-bar');
+            
+            try {
+                statusEl.textContent = 'Parsing story with AI...';
+                progressBar.style.width = '30%';
+                
+                const response = await fetch(`/api/parse/${encodeURIComponent(STORY_NAME)}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                progressBar.style.width = '80%';
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    statusEl.textContent = `Error: ${data.error}`;
+                    statusEl.classList.add('error');
+                    return;
+                }
+                
+                progressBar.style.width = '100%';
+                statusEl.textContent = 'Complete! Redirecting...';
+                
+                setTimeout(() => {
+                    window.location.href = data.redirect;
+                }, 500);
+                
+            } catch (error) {
+                statusEl.textContent = `Error: ${error.message}`;
+                statusEl.classList.add('error');
+            }
+        }
+        
+        // Start parsing when page loads
+        document.addEventListener('DOMContentLoaded', parseStory);
+    </script>
+</body>
+</html>

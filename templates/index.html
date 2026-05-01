@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StoryTree - Interactive Character Dialogue</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
+</head>
+<body data-has-api-key="{{ 'true' if has_api_key else 'false' }}" data-has-openai-key="{{ 'true' if has_openai_key else 'false' }}" data-has-anthropic-key="{{ 'true' if has_anthropic_key else 'false' }}" data-has-google-key="{{ 'true' if has_google_key else 'false' }}">
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <span class="logo-icon">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                    </span>
+                    <h1>StoryTree</h1>
+                </div>
+                <div class="ornament">&#10087;</div>
+                <p class="tagline">Interactive Story Exploration</p>
+            </div>
+
+            <div class="sidebar-content">
+
+                <!-- Story Selection -->
+                <div class="config-section">
+                    <h3><span class="section-icon">&#9758;</span> Story Selection</h3>
+                    <div class="form-group">
+                        <label for="story-select">Choose a Story</label>
+                        <select id="story-select" class="form-select">
+                            <option value="">Select a story...</option>
+                            {% for story in stories %}
+                            <option value="{{ story }}">{{ story }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="button-group">
+                        <button id="load-story-btn" class="btn btn-primary" disabled>
+                            Load Story
+                        </button>
+                        <button id="reparse-btn" class="btn btn-secondary" disabled>
+                            Re-parse
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Model Settings -->
+                <div class="config-section config-section--collapsed" id="settings-section">
+                    <h3 class="section-toggle"><span class="section-icon">&#9883;</span> Settings <span class="toggle-indicator">&#9662;</span></h3>
+                    <div class="section-collapsible">
+                    <div class="form-group">
+                        <label for="model">Model</label>
+                        <input type="text" id="model" class="form-input" placeholder="e.g. gpt-4.1, claude-sonnet-4-6, gemini-2.5-pro" value="gpt-4.1">
+                        <p class="config-hint" style="margin-top:0.25rem;">Provider detected from model name. Requires matching key in .env or above. E.g. <code>gpt-4.1</code>, <code>claude-sonnet-4-6</code>, <code>gemini-2.5-pro</code></p>
+                    </div>
+                    <div class="form-group">
+                        <label for="temperature">Temperature: <span id="temp-value">0.3</span></label>
+                        <input type="range" id="temperature" min="0" max="1" step="0.05" value="0.3" class="form-range">
+                    </div>
+                    <div class="form-group">
+                        <label for="words-per-checkpoint">Words per Checkpoint</label>
+                        <input type="number" id="words-per-checkpoint" value="250" min="50" max="1000" step="50" class="form-input">
+                    </div>
+                    </div>
+                </div>
+
+                <!-- Character & Checkpoint Selection (shown after story loads) -->
+                <div class="config-section config-section--explore" id="story-controls" style="display: none;">
+                    <h3><span class="section-icon">&#9733;</span> Explore</h3>
+                    <div class="form-group">
+                        <label for="checkpoint-slider">Checkpoint: <span id="checkpoint-value">0</span></label>
+                        <input type="range" id="checkpoint-slider" min="0" max="0" value="0" class="form-range">
+                    </div>
+                    
+                    <!-- Character select (for chat mode only) -->
+                    <div id="character-select-group" class="form-group">
+                        <label for="character-select">Character</label>
+                        <select id="character-select" class="form-select">
+                        </select>
+                    </div>
+                    
+                    <!-- Chat mode controls -->
+                    <div id="chat-controls">
+                        <button id="clear-history-btn" class="btn btn-outline">
+                            Clear Conversation
+                        </button>
+                    </div>
+                    
+                    <!-- Simulation mode controls -->
+                    <div id="simulation-controls" style="display: none;">
+                        <div class="form-group">
+                            <label for="max-turns">Max Turns</label>
+                            <input type="number" id="max-turns" value="15" min="5" max="50" step="5" class="form-input">
+                        </div>
+                        <button id="start-simulation-btn" class="btn btn-primary">
+                            Start Simulation
+                        </button>
+                        <button id="stop-simulation-btn" class="btn btn-primary" style="display: none;">
+                            Next Turn
+                        </button>
+                        <button id="reset-simulation-btn" class="btn btn-outline" style="display: none;">
+                            Reset
+                        </button>
+                    </div>
+                    
+                    <!-- Story Tree controls -->
+                    <div id="tree-controls" style="display: none;">
+                        <div class="form-group">
+                            <label for="num-simulations">Number of Branches</label>
+                            <input type="number" id="num-simulations" value="4" min="2" max="10" step="1" class="form-input">
+                        </div>
+                        <div class="form-group">
+                            <label for="tree-max-turns">Turns per Branch</label>
+                            <input type="number" id="tree-max-turns" value="10" min="5" max="30" step="5" class="form-input">
+                        </div>
+                        <button id="generate-tree-btn" class="btn btn-primary">
+                            Generate Story Tree
+                        </button>
+                        <button id="reset-tree-btn" class="btn btn-outline" style="display: none;">
+                            Reset Tree
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Tab Bar (shown after story loads) -->
+            <div class="tab-bar" id="tab-bar" style="display: none;">
+                <button class="tab-btn active" data-tab="chat">
+                    <span class="tab-numeral">I</span>
+                    <span class="tab-label">Character Chat</span>
+                </button>
+                <span class="tab-separator">&#10045;</span>
+                <button class="tab-btn" data-tab="simulation">
+                    <span class="tab-numeral">II</span>
+                    <span class="tab-label">Simulation</span>
+                </button>
+                <span class="tab-separator">&#10045;</span>
+                <button class="tab-btn" data-tab="tree">
+                    <span class="tab-numeral">III</span>
+                    <span class="tab-label">Story Tree</span>
+                </button>
+            </div>
+
+            <!-- Welcome State -->
+            <div class="welcome-state" id="welcome-state">
+                <div class="welcome-card">
+                    <div class="book-corner top-left"></div>
+                    <div class="book-corner top-right"></div>
+                    <div class="book-corner bottom-left"></div>
+                    <div class="book-corner bottom-right"></div>
+                    <div class="welcome-ornament">&#9753;</div>
+                    <h2>Welcome to StoryTree</h2>
+                    <div class="ornamental-rule"><span>&#10045;</span></div>
+                    <p>Select a story from the sidebar to begin exploring character dialogues and running story simulations.</p>
+                    <div class="features">
+                        <div class="feature">
+                            <span>Talk to characters</span>
+                        </div>
+                        <div class="feature">
+                            <span>Run simulations</span>
+                        </div>
+                        <div class="feature">
+                            <span>Explore checkpoints</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat Interface (Tab 1) -->
+            <div class="chat-interface tab-content" id="chat-interface" data-tab="chat" style="display: none;">
+                <!-- Checkpoint Summary -->
+                <div class="checkpoint-banner" id="checkpoint-banner">
+                    <div class="checkpoint-label">Checkpoint <span id="current-checkpoint">0</span></div>
+                    <div class="checkpoint-summary" id="checkpoint-summary"></div>
+                </div>
+
+                <!-- Messages Container -->
+                <div class="messages-container" id="messages-container">
+                    <div class="messages" id="messages">
+                        <!-- Messages will be inserted here -->
+                    </div>
+                </div>
+
+                <!-- Chat Input -->
+                <div class="chat-input-container">
+                    <div class="chat-input-wrapper">
+                        <input type="text" id="chat-input" placeholder="Speak to the character's inner voice..." class="chat-input" disabled>
+                        <button id="send-btn" class="send-btn" disabled>
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Simulation Interface (Tab 2) -->
+            <div class="simulation-interface tab-content" id="simulation-interface" data-tab="simulation" style="display: none;">
+                <!-- Simulation Header -->
+                <div class="simulation-header">
+                    <div class="simulation-info">
+                        <div class="checkpoint-label">Simulation from Checkpoint <span id="sim-checkpoint">0</span></div>
+                        <div class="simulation-status" id="simulation-status">
+                            <span class="status-label">Status:</span>
+                            <span class="status-value" id="sim-status-value">Ready</span>
+                            <span class="turn-counter" id="turn-counter"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Story Output -->
+                <div class="story-output-container" id="story-output-container">
+                    <div class="story-output" id="story-output">
+                        <div class="simulation-placeholder">
+                            <h3>Ready to Simulate</h3>
+                            <p>Click "Start Simulation" to watch the characters continue the story from this checkpoint.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Story Tree Interface (Tab 3) -->
+            <div class="tree-interface tab-content" id="tree-interface" data-tab="tree" style="display: none;">
+                <!-- Tree Header -->
+                <div class="tree-header">
+                    <div class="tree-info">
+                        <div class="checkpoint-label">Story Tree from Checkpoint <span id="tree-checkpoint">0</span></div>
+                        <div class="tree-status" id="tree-status">
+                            <span class="status-label">Status:</span>
+                            <span class="status-value" id="tree-status-value">Ready</span>
+                            <span class="branch-counter" id="branch-counter"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Progress Panel (shown during generation) -->
+                <div class="tree-progress-panel" id="tree-progress-panel" style="display: none;">
+                    <div class="progress-header">
+                        <h3>Generating Story Branches...</h3>
+                        <div class="progress-summary" id="progress-summary">0 / 0 branches complete</div>
+                    </div>
+                    <div class="branch-progress-grid" id="branch-progress-grid">
+                        <!-- Branch progress cards will be inserted here -->
+                    </div>
+                </div>
+
+                <!-- Tree Visualization -->
+                <div class="tree-container" id="tree-container">
+                    <div class="tree-visualization" id="tree-visualization">
+                        <div class="tree-placeholder">
+                            <h3>Story Tree Explorer</h3>
+                            <p>Generate parallel story branches to see how the narrative could unfold in different directions. The AI will analyze common themes and create an organic visualization of story possibilities.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Branch Detail Panel -->
+                <div class="branch-detail-panel" id="branch-detail-panel" style="display: none;">
+                    <div class="detail-header">
+                        <h3 id="detail-branch-title">Branch Details</h3>
+                        <button class="close-detail-btn" id="close-detail-btn">×</button>
+                    </div>
+                    <div class="detail-content" id="detail-content">
+                        <!-- Branch story content will be shown here -->
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loading-overlay" style="display: none;">
+        <div class="loading-spinner">
+            <div class="spinner"></div>
+            <p id="loading-text">Loading...</p>
+        </div>
+    </div>
+
+    <!-- Toast Notifications -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+    <script>
+    // Settings section collapse/expand toggle
+    document.querySelectorAll('.section-toggle').forEach(toggle => {
+        toggle.addEventListener('click', () => {
+            toggle.closest('.config-section').classList.toggle('config-section--collapsed');
+        });
+    });
+    </script>
+</body>
+</html>
